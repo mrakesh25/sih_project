@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Traffic Dashboard</title>
+    
+    <!-- Responsive meta -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- External CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">STMS</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/dashboard">Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="/about">About</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container mt-5">
+
+    <h2 class="mb-4">Traffic Dashboard</h2>
+
+    <!-- Alert Section -->
+    <div id="congestionAlert" class="alert alert-danger d-none text-center" role="alert">
+        ⚠️ High Congestion Detected! Traffic may be slow. ⚠️
+    </div>
+
+    <!-- Main Cards with Trend Arrows -->
+    <div class="row mb-4">
+        <!-- Total Vehicles Card -->
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">Total Vehicles</h5>
+                        <p class="card-text" id="totalVehicles">0</p>
+                    </div>
+                    <div>
+                        <span id="vehiclesTrend">➡️</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Congestion Level Card -->
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">Congestion Level</h5>
+                        <p class="card-text" id="congestionLevel">Low</p>
+                    </div>
+                    <div>
+                        <span id="congestionTrend">➡️</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Average Speed Card -->
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">Average Speed</h5>
+                        <p class="card-text" id="avgSpeed">0 km/h</p>
+                    </div>
+                    <div>
+                        <span id="speedTrend">➡️</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Max Vehicles</h5>
+                    <p class="card-text" id="maxVehicles">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Min Vehicles</h5>
+                    <p class="card-text" id="minVehicles">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Average Vehicles</h5>
+                    <p class="card-text" id="avgVehicles">0</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Buttons and Auto-Refresh -->
+    <div class="d-flex justify-content-end mb-3 gap-2 align-items-center">
+        <a href="/export_csv" class="btn btn-primary">Download Traffic Data (CSV)</a>
+        <button type="button" id="themeToggle" class="btn btn-secondary">Toggle Dark/Light Theme</button>
+        <div class="ms-3 d-flex align-items-center">
+            <label for="refreshInterval" class="form-label mb-0 me-1">Auto-Refresh:</label>
+            <select id="refreshInterval" class="form-select form-select-sm">
+                <option value="10000">10 sec</option>
+                <option value="30000">30 sec</option>
+                <option value="60000">1 min</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row">
+        <div class="col-md-8">
+            <canvas id="lineChart"></canvas>
+        </div>
+        <div class="col-md-4">
+            <canvas id="pieChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Historical Chart -->
+    <div class="row mt-5">
+        <div class="col-md-12">
+            <h4>Historical Traffic (Last 24 entries)</h4>
+            <canvas id="historicalChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+let lineChart, pieChart, historicalChart;
+
+// Trend data
+let prevTotalVehicles = 0, prevAvgSpeed = 0, prevCongestion = "";
+
+// Charts
+function createChart(labels, totalVehicles, avgSpeed, congestionLevels) {
+    const ctx = document.getElementById('lineChart').getContext('2d');
+    if (lineChart) lineChart.destroy();
+    lineChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'Total Vehicles', data: totalVehicles, borderColor: 'blue', backgroundColor: 'rgba(0,0,255,0.1)', tension:0.3 },
+                { label: 'Average Speed (km/h)', data: avgSpeed, borderColor: 'green', backgroundColor: 'rgba(0,255,0,0.1)', tension:0.3 }
+            ]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        afterLabel: function(context) {
+                            return "Congestion: " + congestionLevels[context.dataIndex];
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function createPieChart(congestionLevels) {
+    const counts = { High:0, Medium:0, Low:0 };
+    congestionLevels.forEach(c => counts[c] = (counts[c]||0)+1);
+    const ctx = document.getElementById('pieChart').getContext('2d');
+    if(pieChart) pieChart.destroy();
+    pieChart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+            labels: ['High','Medium','Low'],
+            datasets:[{ data: [counts.High, counts.Medium, counts.Low], backgroundColor:['#ff4d4d','#ffa500','#4dff4d'] }]
+        }
+    });
+}
+
+function updateHistoricalChart(labels, vehicles, speeds) {
+    const ctx = document.getElementById('historicalChart').getContext('2d');
+    if(historicalChart) historicalChart.destroy();
+    historicalChart = new Chart(ctx, {
+        type:'line',
+        data: {
+            labels: labels,
+            datasets:[
+                { label:'Total Vehicles', data:vehicles, borderColor:'purple', backgroundColor:'rgba(128,0,128,0.1)', tension:0.3 },
+                { label:'Average Speed (km/h)', data:speeds, borderColor:'orange', backgroundColor:'rgba(255,165,0,0.1)', tension:0.3 }
+            ]
+        },
+        options: {
+            responsive:true,
+            plugins:{ tooltip:{ callbacks:{ afterLabel: ctx => "Time: "+labels[ctx.dataIndex] } } }
+        }
+    });
+}
+
+// Trend & Color Update
+function updateDashboardTrends(data) { 
+    // Update main card values
+    document.getElementById('totalVehicles').innerText = data.total_vehicles;
+    document.getElementById('avgSpeed').innerText = data.average_speed + ' km/h';
+    document.getElementById('congestionLevel').innerText = data.congestion_level;
+
+    // Trend arrows
+    document.getElementById('vehiclesTrend').innerText = data.total_vehicles > prevTotalVehicles ? '🔼' : data.total_vehicles < prevTotalVehicles ? '🔽' : '➡️';
+    document.getElementById('speedTrend').innerText = data.average_speed > prevAvgSpeed ? '🔼' : data.average_speed < prevAvgSpeed ? '🔽' : '➡️';
+
+    const congestionOrder = { "Low": 1, "Medium": 2, "High": 3 };
+    document.getElementById('congestionTrend').innerText = congestionOrder[data.congestion_level] > congestionOrder[prevCongestion] ? '🔼' :
+                                                           congestionOrder[data.congestion_level] < congestionOrder[prevCongestion] ? '🔽' : '➡️';
+
+    // Color code for congestion
+    const congestionText = document.getElementById('congestionLevel');
+    congestionText.style.color = data.congestion_level === "Low" ? "green" : data.congestion_level === "Medium" ? "orange" : "red";
+
+    // Update previous values for next comparison
+    prevTotalVehicles = data.total_vehicles;
+    prevAvgSpeed = data.average_speed;
+    prevCongestion = data.congestion_level;
+}
+
+
+// Fetch live data
+function fetchLiveData() {
+    fetch('/api/traffic')
+    .then(res=>res.json())
+    .then(data=>{
+        updateDashboardTrends(data);
+
+        // Summary
+        const maxV = Math.max(...data.total_vehicles_list);
+        const minV = Math.min(...data.total_vehicles_list);
+        const avgV = (data.total_vehicles_list.reduce((a,b)=>a+b,0)/data.total_vehicles_list.length).toFixed(0);
+        document.getElementById('maxVehicles').innerText = maxV;
+        document.getElementById('minVehicles').innerText = minV;
+        document.getElementById('avgVehicles').innerText = avgV;
+
+        // Congestion alert
+        document.getElementById('congestionAlert').classList.toggle('d-none', data.congestion_level !== "High");
+
+        // Charts
+        createChart(data.labels, data.total_vehicles_list, data.avg_speed_list, data.congestion_list);
+        createPieChart(data.congestion_list);
+        updateHistoricalChart(data.labels.slice(-24), data.total_vehicles_list.slice(-24), data.avg_speed_list.slice(-24));
+    });
+}
+
+// Theme toggle
+document.getElementById('themeToggle').addEventListener('click', ()=>document.body.classList.toggle('dark-mode'));
+
+// Auto-refresh
+let refreshTimer;
+const refreshSelect = document.getElementById('refreshInterval');
+function startAutoRefresh() {
+    if(refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(fetchLiveData, parseInt(refreshSelect.value));
+}
+refreshSelect.addEventListener('change', startAutoRefresh);
+
+// Initial load
+fetchLiveData();
+startAutoRefresh();
+
+</script>
+</body>
+</html>

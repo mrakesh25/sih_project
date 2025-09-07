@@ -1,0 +1,24 @@
+/* Dashboard Styles */
+#refreshInterval {
+    width: 120px;
+    display: inline-block; /* same as d-inline-block if needed */
+}
+/* Dark Mode Styles */
+body.dark-mode {
+    background-color: #121212;
+    color: #ffffff;
+}
+
+body.dark-mode .card {
+    background-color: #1e1e1e;
+    color: #ffffff;
+}
+
+body.dark-mode .navbar {
+    background-color: #1c1c1c !important;
+}
+
+body.dark-mode .alert {
+    background-color: #b00020;
+    color: #fff;
+}
